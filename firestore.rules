@@ -1,0 +1,82 @@
+rules_version = '2';
+
+// Regras de segurança do Firestore — Lavanderia EsFO.
+// Para publicar: Firebase Console → Firestore Database → aba "Regras" → colar este conteúdo → Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isSuper() {
+      return signedIn() && request.auth.token.email == 'esfolavanderia@gmail.com';
+    }
+    function userDoc() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function temPapel(p) { return signedIn() && exists(userDoc()) && get(userDoc()).data.papel == p; }
+    function isAdmin() { return isSuper() || temPapel('admin'); }
+    function isStaff() { return isAdmin() || temPapel('missao'); }
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Perfis de usuário
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 60
+        && (request.resource.data.papel == 'usuario' || (isSuper() && request.resource.data.papel == 'admin'));
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid && onlyChanged(['nome'])
+            && request.resource.data.nome is string
+            && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 60);
+      allow delete: if isAdmin();
+    }
+
+    // Equipamentos (M1–M5, S1–S6, tanquinho, Mueller)
+    match /equipamentos/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (
+        signedIn()
+        && onlyChanged(['status', 'uso'])
+        && resource.data.status != 'manutencao'            // só a missão libera da manutenção
+        && request.resource.data.status in ['livre', 'ocupado', 'manutencao']
+        && (request.resource.data.status != 'ocupado'
+            || existsAfter(/databases/$(database)/documents/usos/$(request.resource.data.uso.usoId)))
+      );
+    }
+
+    // Registro de cada utilização. O ID "dia_cota_uid" garante 1 uso por dia (Art. 4º):
+    // criar um registro que já existe é bloqueado.
+    match /usos/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.realizadoPor == request.auth.uid
+        && id == request.resource.data.dia + '_' + request.resource.data.cota + '_' + request.resource.data.uid;
+      allow update: if isStaff()
+        || (signedIn() && onlyChanged(['fim', 'estendido', 'justificativa', 'liberadoEm', 'liberadoPor', 'liberadoPorNome']));
+      allow delete: if isStaff();
+    }
+
+    // Caixas organizadoras
+    match /caixas/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isStaff();
+      allow update: if isStaff()
+        || (signedIn() && onlyChanged(['estado', 'dono', 'registradoEm', 'registradoPor', 'registradoPorNome'])
+            && request.resource.data.estado in ['vazia', 'seca', 'molhada']);
+    }
+
+    // Defeitos / manutenção
+    match /ocorrencias/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isStaff();
+    }
+
+    // Histórico de ações (fiscalização — Art. 21)
+    match /historico/{id} {
+      allow read: if isStaff();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+    }
+  }
+}
