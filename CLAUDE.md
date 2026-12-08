@@ -8,7 +8,11 @@
 - **Regras do Firestore** ficam em `firestore.rules`, mas NÃO são publicadas automaticamente: sempre que alterá-las,
   avise o usuário e passe o passo a passo (Console → Firestore Database → Regras → colar → Publicar).
 - O administrador principal é `esfolavanderia@gmail.com` (constante em `public/js/config.js` e em `firestore.rules`).
-- Regras de negócio vêm das "Normas de Utilização da Lavanderia" (V10), arquivo do Projeto. Cite o artigo nas mensagens do app.
+- Regras de negócio têm como BASE as "Normas de Utilização da Lavanderia" (V10), arquivo do Projeto. As normas NÃO são fixas:
+  podem mudar, e os pedidos do usuário prevalecem sobre o PDF quando divergirem (implemente o que ele pedir; só avise
+  em uma linha se contrariar a norma vigente). Mantenha os valores configuráveis em `public/js/config.js`.
+  Cite o artigo nas mensagens do app apenas quando a regra ainda corresponder à norma.
+- Identidade visual: cores do brasão da EsFO (azul-marinho `#0d274d` e dourado `#c9a227`) — manter esse padrão.
 - Modelo de dados (Firestore):
   - `users/{uid}`: nome, email, papel (`usuario` | `missao` | `admin`), criadoEm
   - `equipamentos/{id}`: nome, tipo (`lavar` | `secar` | `tanquinho` | `mueller`), ordem, status (`livre` | `ocupado` | `manutencao`), uso{...}
