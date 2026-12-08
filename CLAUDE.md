@@ -21,3 +21,5 @@
   - `ocorrencias/{auto}`: defeitos informados
   - `historico/{auto}`: log de ações (leitura só da missão/admin)
 - Antes de commitar, rode `node --input-type=module --check < arquivo.js` nos JS alterados.
+
+- Ideias guardadas para depois ficam em `IDEIAS.md` (marque [x] quando implementar).
