@@ -1,6 +1,7 @@
 # Instruções para o Claude — Lavanderia EsFO
 
 - Comunicação com o usuário sempre em **português do Brasil**, linguagem simples (o usuário não é programador).
+- Repositório: `esfolavanderia/esfolavanderia.github.io` (site em https://esfolavanderia.github.io/).
 - Fluxo de trabalho: o usuário pede alterações pelo chat; o Claude altera o código e faz commit/push direto na `main`.
   O GitHub Actions (`.github/workflows/pages.yml`) publica a pasta `public/` no GitHub Pages em ~1–2 min.
 - Não há etapa de build nem npm: HTML/CSS/JS puro com módulos ES; Firebase JS SDK importado do CDN gstatic (v10.12.2).

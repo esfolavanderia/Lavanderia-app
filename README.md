@@ -3,7 +3,7 @@
 Sistema de controle de utilização da lavanderia da Escola de Formação de Oficiais (EsFO),
 conforme as *Normas de Utilização da Lavanderia* (V10, nov/2026).
 
-- **Site:** https://esfolavanderia.github.io/Lavanderia-app/
+- **Site:** https://esfolavanderia.github.io/
 - **Banco e login:** Firebase (projeto `esfo-lavanderia`): Authentication (e-mail/senha) + Cloud Firestore
 - **Hospedagem:** GitHub Pages, publicado automaticamente a cada alteração na branch `main`
 
