@@ -15,7 +15,7 @@
   Cite o artigo nas mensagens do app apenas quando a regra ainda corresponder à norma.
 - Identidade visual: cores do brasão da EsFO (azul-marinho `#0d274d` e dourado `#c9a227`) — manter esse padrão.
 - Modelo de dados (Firestore):
-  - `users/{uid}`: nome, email, papel (`usuario` | `missao` | `admin`), criadoEm
+  - `users/{uid}`: nome ("Cadete " + nome de guerra), nomeGuerra, email, papel (`usuario` | `missao` | `admin`), criadoEm
   - `equipamentos/{id}`: nome, tipo (`lavar` | `secar` | `tanquinho` | `mueller`), ordem, status (`livre` | `ocupado` | `manutencao`), uso{...}
   - `usos/{dia_cota_uid}`: um documento por uso; o ID determinístico garante a cota diária
   - `caixas/{cxNN}`: numero, estado (`vazia` | `seca` | `molhada`), dono{uid,nome}, registradoEm

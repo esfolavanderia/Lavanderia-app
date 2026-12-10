@@ -3,6 +3,9 @@
 // E-mail com acesso total de administrador (não pode ser rebaixado pelo app).
 export const SUPER_ADMIN_EMAIL = "esfolavanderia@gmail.com";
 
+// Prefixo colocado automaticamente antes do nome de guerra no cadastro.
+export const PREFIXO_NOME = "Cadete";
+
 export const PAPEIS = {
   usuario: "Usuário",
   missao: "Integrante da missão",

@@ -8,7 +8,7 @@ import {
   orderBy, limit, runTransaction, serverTimestamp, Timestamp, getDocs, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
-  SUPER_ADMIN_EMAIL, PAPEIS, COTAS, TIPOS, EQUIPAMENTOS_INICIAIS, NUM_CAIXAS_PADRAO,
+  SUPER_ADMIN_EMAIL, PREFIXO_NOME, PAPEIS, COTAS, TIPOS, EQUIPAMENTOS_INICIAIS, NUM_CAIXAS_PADRAO,
   CARGAS, PRAZO_CAIXA_SECA_HORAS, TOLERANCIA_FILA_MIN, ITENS_PROIBIDOS,
 } from "./config.js";
 
@@ -151,7 +151,8 @@ function telaLogin(modo = "entrar") {
       <h1>Lavanderia EsFO</h1>
       <p class="sub">Controle de utilização dos equipamentos</p>
       <form id="form-login" class="cartao">
-        ${cad ? `<label>Nome (como aparece na lista)<input name="nome" required minlength="2" maxlength="60" placeholder="Ex.: Cad. Silva"></label>` : ""}
+        ${cad ? `<label>Nome de guerra<input name="nome" required minlength="2" maxlength="40" placeholder="Ex.: Silva" autocomplete="off"></label>
+                 <p class="pequeno previa-nome">Você aparecerá no sistema como: <b>${PREFIXO_NOME} …</b></p>` : ""}
         <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
         <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="${cad ? "new-password" : "current-password"}"></label>
         ${cad ? `<label>Confirme a senha<input name="senha2" type="password" required minlength="6" autocomplete="new-password"></label>` : ""}
@@ -169,6 +170,11 @@ function telaLogin(modo = "entrar") {
     telaLogin(a.dataset.modo);
   }));
   const form = $("#form-login");
+  const campoNome = form.querySelector("[name=nome]");
+  if (campoNome) campoNome.oninput = () => {
+    const g = formatarNomeGuerra(campoNome.value);
+    $(".previa-nome b", form).textContent = `${PREFIXO_NOME} ${g || "…"}`;
+  };
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const f = new FormData(form);
@@ -179,12 +185,13 @@ function telaLogin(modo = "entrar") {
     try {
       const email = f.get("email").trim();
       if (cad) {
-        const nome = f.get("nome").trim();
-        if (nome.length < 2) throw new Error("Informe seu nome.");
+        const guerra = formatarNomeGuerra(f.get("nome"));
+        if (guerra.length < 2) throw new Error("Informe seu nome de guerra.");
+        const nome = email.toLowerCase() === SUPER_ADMIN_EMAIL ? guerra : `${PREFIXO_NOME} ${guerra}`;
         if (f.get("senha") !== f.get("senha2")) throw new Error("As senhas não conferem.");
         const cred = await createUserWithEmailAndPassword(auth, email, f.get("senha"));
         await updateProfile(cred.user, { displayName: nome });
-        await criarPerfil(cred.user, nome);
+        await criarPerfil(cred.user, nome, guerra);
       } else {
         await signInWithEmailAndPassword(auth, email, f.get("senha"));
       }
@@ -209,11 +216,23 @@ function esqueciSenha() {
   });
 }
 
-async function criarPerfil(user, nome) {
+async function criarPerfil(user, nome, nomeGuerra = null) {
   const papel = user.email?.toLowerCase() === SUPER_ADMIN_EMAIL ? "admin" : "usuario";
   await setDoc(doc(db, "users", user.uid), {
-    nome, email: user.email, papel, criadoEm: serverTimestamp(),
+    nome, ...(nomeGuerra ? { nomeGuerra } : {}), email: user.email, papel, criadoEm: serverTimestamp(),
   });
+}
+
+// "  cad. joão  da silva " → "João da Silva" (o prefixo "Cadete" é colocado pelo sistema)
+function formatarNomeGuerra(txt) {
+  const minusculas = new Set(["da", "de", "do", "das", "dos", "e"]);
+  return String(txt || "")
+    .replace(/^\s*(cadete|cad\.?)\s+/i, "")
+    .trim().replace(/\s+/g, " ")
+    .split(" ")
+    .map((p, i) => (i > 0 && minusculas.has(p.toLowerCase())) ? p.toLowerCase()
+      : p.charAt(0).toLocaleUpperCase("pt-BR") + p.slice(1).toLocaleLowerCase("pt-BR"))
+    .join(" ");
 }
 
 onAuthStateChanged(auth, async (user) => {
