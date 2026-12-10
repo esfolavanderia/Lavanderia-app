@@ -6,8 +6,12 @@
   O GitHub Actions (`.github/workflows/pages.yml`) publica a pasta `public/` no GitHub Pages em ~1–2 min.
 - Não há etapa de build nem npm: HTML/CSS/JS puro com módulos ES; Firebase JS SDK importado do CDN gstatic (v10.12.2).
 - Firebase: projeto `esfo-lavanderia`. Só Authentication (e-mail/senha) e Firestore. Sem Hosting, sem Functions (plano Spark).
-- **Regras do Firestore** ficam em `firestore.rules`, mas NÃO são publicadas automaticamente: sempre que alterá-las,
-  avise o usuário e passe o passo a passo (Console → Firestore Database → Regras → colar → Publicar).
+- **Regras do Firestore** ficam em `firestore.rules` e NÃO são publicadas pelo GitHub. O usuário escolheu que o Claude
+  as publique pelo **navegador embutido do app Claude** no computador dele (já logado em esfolavanderia@gmail.com,
+  conta `/u/2/` no console): abrir https://console.firebase.google.com/u/2/project/esfo-lavanderia/firestore/databases/-default-/security/rules,
+  substituir o texto do editor (CodeMirror 6: `document.querySelector('.cm-content').cmView.view.dispatch(...)`),
+  conferir que ficou igual ao arquivo e clicar em **Publicar**. Se o navegador/computador não estiver disponível,
+  passe ao usuário o passo a passo para colar manualmente.
 - O administrador principal é `esfolavanderia@gmail.com` (constante em `public/js/config.js` e em `firestore.rules`).
 - Regras de negócio têm como BASE as "Normas de Utilização da Lavanderia" (V10), arquivo do Projeto. As normas NÃO são fixas:
   podem mudar, e os pedidos do usuário prevalecem sobre o PDF quando divergirem (implemente o que ele pedir; só avise
