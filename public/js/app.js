@@ -90,7 +90,7 @@ function atualizarBotaoTema() {
   const b = $("#btn-tema");
   if (!b) return;
   const escuro = temaAtual() === "escuro";
-  b.textContent = escuro ? "☀️" : "🌙";
+  b.textContent = escuro ? "Claro" : "Noturno";
   b.title = escuro ? "Modo claro" : "Modo noturno";
   b.setAttribute("aria-label", b.title);
 }
@@ -252,7 +252,7 @@ function iniciarApp() {
       <div class="topo-titulo"><strong>Lavanderia EsFO</strong><span id="topo-user"></span></div>
       <div class="topo-acoes">
         <button class="btn pequeno" id="btn-tema"></button>
-        <button class="btn pequeno" id="btn-sair" title="Sair da conta" aria-label="Sair da conta">🚪 Sair</button>
+        <button class="btn pequeno" id="btn-sair" title="Sair da conta" aria-label="Sair da conta">Sair</button>
       </div>
     </header>
     <nav class="abas" id="abas"></nav>
@@ -346,13 +346,13 @@ function situacaoUso(eq) {
 }
 
 function cartaoEquipamento(eq) {
-  const tipo = TIPOS[eq.tipo] || { nome: eq.tipo, icone: "⚙️" };
+  const tipo = TIPOS[eq.tipo] || { nome: eq.tipo };
   const st = eq.status || "livre";
   let corpo = "", botoes = "";
   if (st === "livre") {
     corpo = `<span class="selo livre">Livre</span>`;
     botoes = `<button class="btn primario" data-acao="usar" data-id="${eq.id}">Usar</button>
-              <button class="btn fantasma" data-acao="defeito" data-id="${eq.id}" title="Informar defeito">⚠️</button>`;
+              <button class="btn" data-acao="defeito" data-id="${eq.id}" title="Informar defeito">Defeito</button>`;
   } else if (st === "manutencao") {
     corpo = `<span class="selo manut">Em manutenção</span>${eq.motivo ? `<small>${esc(eq.motivo)}</small>` : ""}`;
     if (isStaff()) botoes = `<button class="btn" data-acao="fimManutencao" data-id="${eq.id}">Liberar</button>`;
@@ -367,11 +367,11 @@ function cartaoEquipamento(eq) {
       ${s.u.cargaNome && secadora ? `<small>${esc(s.u.cargaNome)}</small>` : ""}`;
     if (s.meu || s.terminou || isStaff()) botoes += `<button class="btn primario" data-acao="liberar" data-id="${eq.id}">${s.meu ? "Liberar" : "Retirar roupas"}</button>`;
     if (secadora && !s.u.estendido && (s.meu || s.terminou)) botoes += `<button class="btn" data-acao="estender" data-id="${eq.id}">+ tempo</button>`;
-    botoes += `<button class="btn fantasma" data-acao="defeito" data-id="${eq.id}" title="Informar defeito">⚠️</button>`;
+    botoes += `<button class="btn" data-acao="defeito" data-id="${eq.id}" title="Informar defeito">Defeito</button>`;
   }
   return `
     <div class="equip ${st}">
-      <div class="equip-topo"><span class="equip-icone">${tipo.icone}</span><span class="equip-nome">${esc(eq.nome)}</span></div>
+      <div class="equip-topo"><span class="equip-nome">${esc(eq.nome)}</span></div>
       <div class="equip-corpo">${corpo}</div>
       <div class="equip-botoes">${botoes}</div>
     </div>`;
@@ -388,7 +388,7 @@ function telaEquipamentos() {
   ];
   const fila = filaSecadora();
   const avisoFila = fila.length
-    ? `<div class="aviso">🧺 <b>${fila.length}</b> caixa(s) de roupas molhadas aguardando secadora. Quem for usar a secadora deve colocá-las para secar antes das suas (Art. 13). <a href="#" data-acao="irCaixas">Ver fila</a></div>` : "";
+    ? `<div class="aviso"><b>${fila.length}</b> caixa(s) de roupas molhadas aguardando secadora. Quem for usar a secadora deve colocá-las para secar antes das suas (Art. 13). <a href="#" data-acao="irCaixas">Ver fila</a></div>` : "";
   return avisoFila + grupos.map(([titulo, filtro]) => {
     const lista = S.equipamentos.filter(filtro);
     if (!lista.length) return "";
@@ -801,7 +801,7 @@ function telaNormas() {
         <li>Pode-se furar a fila só se a roupa da fila espera há mais de 10 min sem o dono colocá-la para secar, ou se a lavagem de outro terminou há mais de 10 min sem retirada (Art. 13, § 3º).</li>
         <li><b>Caixas de roupas secas:</b> retirar em até 12h; depois, as roupas vão para saco plástico no balcão (Art. 14).</li>
         <li>Não retire caixas nem vaporizadores da lavanderia; mantenha o local organizado e seque o piso em caso de vazamento (Art. 16 e 17).</li>
-        <li><b>Defeitos:</b> informe pelo app (botão ⚠️) e sinalize o equipamento como baixado. Não use equipamento em manutenção (Art. 18 e 19).</li>
+        <li><b>Defeitos:</b> informe pelo app (botão “Defeito”) e sinalize o equipamento como baixado. Não use equipamento em manutenção (Art. 18 e 19).</li>
         <li>Descumprimentos são anotados e apreciados pelo Sistema Disciplinar Especial (Art. 21 e 22).</li>
       </ol>
       <p class="pequeno">Este é um resumo. Vale o texto integral das Normas de Utilização da Lavanderia.</p>
@@ -854,8 +854,8 @@ function telaGestao() {
       ${g.usosHoje.length ? `<table class="tabela"><thead><tr><th>Equip.</th><th>Usuário</th><th>Horário</th><th></th></tr></thead><tbody>
         ${g.usosHoje.map((u) => `<tr><td>${esc(u.equipamentoNome)}</td><td>${esc(u.nome)}${u.realizadoPor !== u.uid ? `<br><small>por ${esc(u.realizadoPorNome)}</small>` : ""}</td>
           <td>${fmtHora(toDate(u.inicio))}–${fmtHora(toDate(u.fim))}${u.estendido ? "*" : ""}</td>
-          <td><button class="btn pequeno fantasma" data-acao="excluirUso" data-id="${u.id}" title="Excluir registro (libera a cota)">🗑️</button></td></tr>`).join("")}
-      </tbody></table><p class="pequeno">* estendido. A lixeira apaga o registro e devolve a cota ao usuário (use para corrigir erros).</p>` : `<p class="vazio">Nenhum uso hoje.</p>`}
+          <td><button class="btn pequeno fantasma" data-acao="excluirUso" data-id="${u.id}" title="Excluir registro (libera a cota)">Excluir</button></td></tr>`).join("")}
+      </tbody></table><p class="pequeno">* estendido. O botão Excluir apaga o registro e devolve a cota ao usuário (use para corrigir erros).</p>` : `<p class="vazio">Nenhum uso hoje.</p>`}
     </section>
     <section><h2>Histórico recente</h2>
       ${g.historico.length ? `<ul class="lista historico">${g.historico.map((h) => `<li><small>${fmtDataHora(toDate(h.em))}</small> ${esc(h.detalhe)}</li>`).join("")}</ul>` : `<p class="vazio">Sem registros.</p>`}

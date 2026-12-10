@@ -18,10 +18,10 @@ export const COTAS = {
 };
 
 export const TIPOS = {
-  lavar: { nome: "Máquina de lavar", cota: "lavar", icone: "🫧" },
-  secar: { nome: "Secadora", cota: "secar", icone: "🌀" },
-  tanquinho: { nome: "Tanquinho", cota: "tanquinho", icone: "🪣" },
-  mueller: { nome: "Secadora Mueller", cota: "mueller", icone: "👟" },
+  lavar: { nome: "Máquina de lavar", cota: "lavar" },
+  secar: { nome: "Secadora", cota: "secar" },
+  tanquinho: { nome: "Tanquinho", cota: "tanquinho" },
+  mueller: { nome: "Secadora Mueller", cota: "mueller" },
 };
 
 // Equipamentos criados na inicialização (Art. 3º, III).

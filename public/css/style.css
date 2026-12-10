@@ -118,7 +118,6 @@ section { margin: 1rem 0 1.4rem; }
 .equip.ocupado { border-top-color: var(--amarelo); }
 .equip.manutencao { border-top-color: var(--suave); background: var(--cinza-bg); }
 .equip-topo { display: flex; align-items: center; gap: .4rem; }
-.equip-icone { font-size: 1.2rem; }
 .equip-nome { font-weight: 800; font-size: 1.1rem; color: var(--destaque); }
 .equip-corpo { flex: 1; display: flex; flex-direction: column; gap: .15rem; }
 .equip-botoes { display: flex; flex-wrap: wrap; gap: .35rem; }
@@ -195,3 +194,6 @@ summary { cursor: pointer; color: var(--azul-2); }
 :root[data-tema="escuro"] .aba.ativa { background: var(--destaque); border-color: var(--destaque); color: #0b1220; }
 .topo-acoes { display: flex; gap: .4rem; }
 body { transition: background-color .2s, color .2s; }
+.topo-titulo { min-width: 0; }
+.topo-titulo strong, .topo-titulo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo-acoes .btn { white-space: nowrap; }
