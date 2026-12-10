@@ -9,11 +9,16 @@ service cloud.firestore {
     function isSuper() {
       return signedIn() && request.auth.token.email == 'esfolavanderia@gmail.com';
     }
+    // e-mail @pm.pr.gov.br confirmado pelo link enviado no cadastro
+    function emailInstitucionalVerificado() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('.*@pm[.]pr[.]gov[.]br$');
+    }
     function userDoc() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function meuPerfil() { return get(userDoc()).data; }
     // cadastro aprovado pela missão (cadastros antigos sem "status" contam como aprovados)
     function aprovado() {
-      return isSuper() || (signedIn() && exists(userDoc())
+      return isSuper() || (emailInstitucionalVerificado() && exists(userDoc())
         && (!('status' in meuPerfil()) || meuPerfil().status == 'aprovado'));
     }
     function temPapel(p) { return aprovado() && exists(userDoc()) && meuPerfil().papel == p; }
@@ -30,7 +35,8 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.nome is string
         && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 60
-        && ((request.resource.data.papel == 'usuario' && request.resource.data.status == 'pendente')
+        && ((request.resource.data.papel == 'usuario' && request.resource.data.status == 'pendente'
+             && emailInstitucionalVerificado())
             || (isSuper() && request.resource.data.papel == 'admin' && request.resource.data.status == 'aprovado'));
       allow update: if isAdmin()
         // cadete recusado pode solicitar de novo (volta para "pendente")

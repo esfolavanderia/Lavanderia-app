@@ -205,3 +205,4 @@ body { transition: background-color .2s, color .2s; }
 .aguardando p { margin: 0 0 1rem; }
 
 .resolicitar { text-align: left; margin-bottom: .6rem; }
+.aguardando .btn.largo + .btn.largo { margin-top: .5rem; }

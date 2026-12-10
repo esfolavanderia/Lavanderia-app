@@ -1,14 +1,14 @@
 import { auth, db } from "./firebase.js";
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  sendPasswordResetEmail, signOut, updateProfile,
+  sendPasswordResetEmail, signOut, updateProfile, sendEmailVerification, reload,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, query, where,
   orderBy, limit, runTransaction, serverTimestamp, Timestamp, getDocs, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
-  SUPER_ADMIN_EMAIL, PREFIXO_NOME, PAPEIS, COTAS, TIPOS, EQUIPAMENTOS_INICIAIS, NUM_CAIXAS_PADRAO,
+  SUPER_ADMIN_EMAIL, PREFIXO_NOME, DOMINIO_EMAIL, PAPEIS, COTAS, TIPOS, EQUIPAMENTOS_INICIAIS, NUM_CAIXAS_PADRAO,
   CARGAS, PRAZO_CAIXA_SECA_HORAS, TOLERANCIA_FILA_MIN, ITENS_PROIBIDOS,
 } from "./config.js";
 
@@ -68,7 +68,7 @@ function erroAmigavel(e) {
     "auth/email-already-in-use": "Este e-mail já está cadastrado. Use \"Entrar\".",
     "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
     "auth/invalid-email": "E-mail inválido.",
-    "auth/too-many-requests": "Muitas tentativas. Aguarde alguns minutos.",
+    "auth/too-many-requests": "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
     "auth/operation-not-allowed": "O login por e-mail/senha ainda não foi ativado no Firebase.",
     "permission-denied": "Sem permissão para esta ação.",
     "unavailable": "Sem conexão. Verifique a internet.",
@@ -153,7 +153,7 @@ function telaLogin(modo = "entrar") {
       <form id="form-login" class="cartao">
         ${cad ? `<label>Nome de guerra<input name="nome" required minlength="2" maxlength="40" placeholder="Ex.: Silva" autocomplete="off"></label>
                  <p class="pequeno previa-nome">Você aparecerá no sistema como: <b>${PREFIXO_NOME} …</b></p>` : ""}
-        <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
+        <label>${cad ? `E-mail institucional (@${DOMINIO_EMAIL})` : "E-mail"}<input name="email" type="email" required autocomplete="email" ${cad ? `placeholder="nome@${DOMINIO_EMAIL}"` : ""}></label>
         <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="${cad ? "new-password" : "current-password"}"></label>
         ${cad ? `<label>Confirme a senha<input name="senha2" type="password" required minlength="6" autocomplete="new-password"></label>` : ""}
         <p class="erro" hidden></p>
@@ -188,11 +188,14 @@ function telaLogin(modo = "entrar") {
         const guerra = formatarNomeGuerra(f.get("nome"));
         if (guerra.length < 2) throw new Error("Informe seu nome de guerra.");
         const nome = email.toLowerCase() === SUPER_ADMIN_EMAIL ? guerra : `${PREFIXO_NOME} ${guerra}`;
+        if (!emailPermitido(email)) throw new Error(`Use seu e-mail institucional @${DOMINIO_EMAIL}.`);
         if (f.get("senha") !== f.get("senha2")) throw new Error("As senhas não conferem.");
         cadastroEmAndamento = (async () => {
           const cred = await createUserWithEmailAndPassword(auth, email, f.get("senha"));
           await updateProfile(cred.user, { displayName: nome });
-          await criarPerfil(cred.user, nome, guerra);
+          // o pedido de acesso só é criado depois que o e-mail for confirmado
+          if (ehSuperEmail(email)) await criarPerfil(cred.user, nome, guerra);
+          else await sendEmailVerification(cred.user);
         })();
         try { await cadastroEmAndamento; } finally { cadastroEmAndamento = null; }
       } else {
@@ -242,18 +245,32 @@ function formatarNomeGuerra(txt) {
 }
 
 let cadastroEmAndamento = null;
-onAuthStateChanged(auth, async (user) => {
+const ehSuperEmail = (e) => String(e || "").toLowerCase() === SUPER_ADMIN_EMAIL;
+const emailPermitido = (e) => ehSuperEmail(e) || String(e || "").toLowerCase().endsWith(`@${DOMINIO_EMAIL}`);
+let verificacaoTimer = null;
+
+onAuthStateChanged(auth, (user) => entrar(user));
+
+async function entrar(user) {
+  clearInterval(verificacaoTimer);
   S.user = user;
   if (!user) { S.perfil = null; return telaLogin(); }
   root.innerHTML = `<div class="carregando">Carregando…</div>`;
   try {
-    // durante o cadastro, espera o perfil ser gravado antes de ler
+    // durante o cadastro, espera a conta terminar de ser criada
     if (cadastroEmAndamento) await cadastroEmAndamento.catch(() => {});
+    if (!emailPermitido(user.email)) return telaMensagem(
+      `O acesso é permitido somente com e-mail institucional <b>@${DOMINIO_EMAIL}</b>.<br><br>Saia e crie a conta com o seu e-mail institucional.`);
+    if (!ehSuperEmail(user.email)) {
+      if (!user.emailVerified) return telaVerificarEmail(user);
+      await user.getIdToken(true); // atualiza a confirmação do e-mail para o banco
+    }
     let snap = await getDoc(doc(db, "users", user.uid));
     if (!snap.exists()) {
-      // conta criada mas perfil não salvo (ex.: conexão caiu) → completa agora
+      // e-mail confirmado → cria o pedido de acesso (aguardando aprovação da missão)
       const nome = user.displayName || user.email.split("@")[0];
-      await criarPerfil(user, nome);
+      const guerra = ehSuperEmail(user.email) ? null : formatarNomeGuerra(nome);
+      await criarPerfil(user, guerra ? `${PREFIXO_NOME} ${guerra}` : nome, guerra);
       snap = await getDoc(doc(db, "users", user.uid));
     }
     S.perfil = snap.data();
@@ -264,7 +281,43 @@ onAuthStateChanged(auth, async (user) => {
     root.innerHTML = `<div class="carregando">Não foi possível carregar seu perfil: ${esc(erroAmigavel(e))}<br><br><button class="btn" id="sair">Sair</button></div>`;
     $("#sair").onclick = () => signOut(auth);
   }
-});
+}
+
+function telaMensagem(html, extra = "") {
+  pararOuvintes();
+  root.innerHTML = `
+    <div class="login">
+      <img src="assets/brasao.png" alt="Brasão EsFO" class="login-brasao">
+      <h1>Lavanderia EsFO</h1>
+      <div class="cartao aguardando"><p>${html}</p>${extra}
+        <button class="btn largo" id="sair">Sair</button></div>
+    </div>`;
+  $("#sair").onclick = () => signOut(auth);
+}
+
+function telaVerificarEmail(user) {
+  telaMensagem(
+    `Enviamos um link de confirmação para <b>${esc(user.email)}</b>.<br><br>Abra o e-mail e clique no link para confirmar seu cadastro. Depois disso, seu pedido de acesso vai para a aprovação da missão da lavanderia.<br><br><small>Não chegou? Confira a caixa de spam ou lixo eletrônico.</small>`,
+    `<button class="btn primario largo" id="ja-confirmei">Já confirmei</button>
+     <button class="btn largo" id="reenviar">Reenviar e-mail</button>`);
+  const conferir = async (manual) => {
+    try {
+      await reload(user);
+      if (user.emailVerified) { clearInterval(verificacaoTimer); toast("E-mail confirmado!"); return entrar(user); }
+      if (manual) toast("O e-mail ainda não foi confirmado. Clique no link enviado.", "erro");
+    } catch (e) { if (manual) toast(erroAmigavel(e), "erro"); }
+  };
+  $("#ja-confirmei").onclick = () => conferir(true);
+  $("#reenviar").onclick = async (ev) => {
+    ev.target.disabled = true;
+    try { await sendEmailVerification(user); toast("E-mail reenviado. Confira também o spam."); }
+    catch (e) { toast(erroAmigavel(e), "erro"); }
+    setTimeout(() => (ev.target.disabled = false), 30000);
+  };
+  // confere sozinho a cada 5 segundos enquanto esta tela estiver aberta
+  clearInterval(verificacaoTimer);
+  verificacaoTimer = setInterval(() => conferir(false), 5000);
+}
 
 // ---------------------------------------------------------------- aprovação de cadastro
 // Cadastros antigos, sem o campo "status", contam como aprovados.

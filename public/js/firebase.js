@@ -15,4 +15,5 @@ export const firebaseConfig = {
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+auth.languageCode = "pt-BR"; // e-mails de confirmação e de senha em português
 export const db = getFirestore(app);

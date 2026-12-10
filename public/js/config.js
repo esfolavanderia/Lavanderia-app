@@ -3,6 +3,9 @@
 // E-mail com acesso total de administrador (não pode ser rebaixado pelo app).
 export const SUPER_ADMIN_EMAIL = "esfolavanderia@gmail.com";
 
+// Só e-mails deste domínio podem pedir acesso (exceto o administrador principal).
+export const DOMINIO_EMAIL = "pm.pr.gov.br";
+
 // Prefixo colocado automaticamente antes do nome de guerra no cadastro.
 export const PREFIXO_NOME = "Cadete";
 
