@@ -8,3 +8,4 @@ Lista de funcionalidades sugeridas e guardadas para depois (dez/2026).
 - [ ] **Relatórios**: uso por dia/equipamento, horários de pico, exportação para planilha
 - [ ] **Controle de cadastro**: aprovação de novas contas pela missão ou restrição a uma lista de alunos
 - [ ] **Ajustes visuais e de textos** nas telas atuais
+- [ ] **Segurança**: restringir nas regras do Firestore a criação/exclusão de equipamentos e caixas só ao administrador (hoje a missão também pode, por fora do app)
