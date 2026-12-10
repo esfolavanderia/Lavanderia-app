@@ -352,7 +352,7 @@ function cartaoEquipamento(eq) {
   if (st === "livre") {
     corpo = `<span class="selo livre">Livre</span>`;
     botoes = `<button class="btn primario" data-acao="usar" data-id="${eq.id}">Usar</button>
-              <button class="btn" data-acao="defeito" data-id="${eq.id}" title="Informar defeito">Defeito</button>`;
+              <button class="btn fantasma" data-acao="defeito" data-id="${eq.id}" title="Informar defeito" aria-label="Informar defeito">⚠️</button>`;
   } else if (st === "manutencao") {
     corpo = `<span class="selo manut">Em manutenção</span>${eq.motivo ? `<small>${esc(eq.motivo)}</small>` : ""}`;
     if (isStaff()) botoes = `<button class="btn" data-acao="fimManutencao" data-id="${eq.id}">Liberar</button>`;
@@ -367,7 +367,7 @@ function cartaoEquipamento(eq) {
       ${s.u.cargaNome && secadora ? `<small>${esc(s.u.cargaNome)}</small>` : ""}`;
     if (s.meu || s.terminou || isStaff()) botoes += `<button class="btn primario" data-acao="liberar" data-id="${eq.id}">${s.meu ? "Liberar" : "Retirar roupas"}</button>`;
     if (secadora && !s.u.estendido && (s.meu || s.terminou)) botoes += `<button class="btn" data-acao="estender" data-id="${eq.id}">+ tempo</button>`;
-    botoes += `<button class="btn" data-acao="defeito" data-id="${eq.id}" title="Informar defeito">Defeito</button>`;
+    botoes += `<button class="btn fantasma" data-acao="defeito" data-id="${eq.id}" title="Informar defeito" aria-label="Informar defeito">⚠️</button>`;
   }
   return `
     <div class="equip ${st}">
@@ -801,7 +801,7 @@ function telaNormas() {
         <li>Pode-se furar a fila só se a roupa da fila espera há mais de 10 min sem o dono colocá-la para secar, ou se a lavagem de outro terminou há mais de 10 min sem retirada (Art. 13, § 3º).</li>
         <li><b>Caixas de roupas secas:</b> retirar em até 12h; depois, as roupas vão para saco plástico no balcão (Art. 14).</li>
         <li>Não retire caixas nem vaporizadores da lavanderia; mantenha o local organizado e seque o piso em caso de vazamento (Art. 16 e 17).</li>
-        <li><b>Defeitos:</b> informe pelo app (botão “Defeito”) e sinalize o equipamento como baixado. Não use equipamento em manutenção (Art. 18 e 19).</li>
+        <li><b>Defeitos:</b> informe pelo app (botão ⚠️) e sinalize o equipamento como baixado. Não use equipamento em manutenção (Art. 18 e 19).</li>
         <li>Descumprimentos são anotados e apreciados pelo Sistema Disciplinar Especial (Art. 21 e 22).</li>
       </ol>
       <p class="pequeno">Este é um resumo. Vale o texto integral das Normas de Utilização da Lavanderia.</p>
