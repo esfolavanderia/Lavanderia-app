@@ -9,7 +9,8 @@
 - **Regras do Firestore** ficam em `firestore.rules` e NÃO são publicadas pelo GitHub. O usuário escolheu que o Claude
   as publique pelo **navegador embutido do app Claude** no computador dele (já logado em esfolavanderia@gmail.com,
   conta `/u/2/` no console): abrir https://console.firebase.google.com/u/2/project/esfo-lavanderia/firestore/databases/-default-/security/rules,
-  substituir o texto do editor (CodeMirror 6: `document.querySelector('.cm-content').cmView.view.dispatch(...)`),
+  substituir o texto do editor (CodeMirror 6: `document.querySelector('.cm-content').cmView.view.dispatch(...)`,
+  com o texto obtido por `fetch` em raw.githubusercontent.com/<repo>/<SHA do commit>/firestore.rules, conferindo o hash SHA-256),
   conferir que ficou igual ao arquivo e clicar em **Publicar**. Se o navegador/computador não estiver disponível,
   passe ao usuário o passo a passo para colar manualmente.
 - O administrador principal é `esfolavanderia@gmail.com` (constante em `public/js/config.js` e em `firestore.rules`).
