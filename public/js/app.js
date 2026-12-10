@@ -189,9 +189,12 @@ function telaLogin(modo = "entrar") {
         if (guerra.length < 2) throw new Error("Informe seu nome de guerra.");
         const nome = email.toLowerCase() === SUPER_ADMIN_EMAIL ? guerra : `${PREFIXO_NOME} ${guerra}`;
         if (f.get("senha") !== f.get("senha2")) throw new Error("As senhas não conferem.");
-        const cred = await createUserWithEmailAndPassword(auth, email, f.get("senha"));
-        await updateProfile(cred.user, { displayName: nome });
-        await criarPerfil(cred.user, nome, guerra);
+        cadastroEmAndamento = (async () => {
+          const cred = await createUserWithEmailAndPassword(auth, email, f.get("senha"));
+          await updateProfile(cred.user, { displayName: nome });
+          await criarPerfil(cred.user, nome, guerra);
+        })();
+        try { await cadastroEmAndamento; } finally { cadastroEmAndamento = null; }
       } else {
         await signInWithEmailAndPassword(auth, email, f.get("senha"));
       }
@@ -217,9 +220,12 @@ function esqueciSenha() {
 }
 
 async function criarPerfil(user, nome, nomeGuerra = null) {
-  const papel = user.email?.toLowerCase() === SUPER_ADMIN_EMAIL ? "admin" : "usuario";
+  const superAdmin = user.email?.toLowerCase() === SUPER_ADMIN_EMAIL;
   await setDoc(doc(db, "users", user.uid), {
-    nome, ...(nomeGuerra ? { nomeGuerra } : {}), email: user.email, papel, criadoEm: serverTimestamp(),
+    nome, ...(nomeGuerra ? { nomeGuerra } : {}), email: user.email,
+    papel: superAdmin ? "admin" : "usuario",
+    status: superAdmin ? "aprovado" : "pendente", // novos cadastros aguardam aprovação da missão
+    criadoEm: serverTimestamp(),
   });
 }
 
@@ -235,11 +241,14 @@ function formatarNomeGuerra(txt) {
     .join(" ");
 }
 
+let cadastroEmAndamento = null;
 onAuthStateChanged(auth, async (user) => {
   S.user = user;
   if (!user) { S.perfil = null; return telaLogin(); }
   root.innerHTML = `<div class="carregando">Carregando…</div>`;
   try {
+    // durante o cadastro, espera o perfil ser gravado antes de ler
+    if (cadastroEmAndamento) await cadastroEmAndamento.catch(() => {});
     let snap = await getDoc(doc(db, "users", user.uid));
     if (!snap.exists()) {
       // conta criada mas perfil não salvo (ex.: conexão caiu) → completa agora
@@ -248,13 +257,46 @@ onAuthStateChanged(auth, async (user) => {
       snap = await getDoc(doc(db, "users", user.uid));
     }
     S.perfil = snap.data();
-    iniciarApp();
+    if (statusDe(S.perfil) === "aprovado") iniciarApp();
+    else telaAguardando();
   } catch (e) {
     console.error(e);
     root.innerHTML = `<div class="carregando">Não foi possível carregar seu perfil: ${esc(erroAmigavel(e))}<br><br><button class="btn" id="sair">Sair</button></div>`;
     $("#sair").onclick = () => signOut(auth);
   }
 });
+
+// ---------------------------------------------------------------- aprovação de cadastro
+// Cadastros antigos, sem o campo "status", contam como aprovados.
+const statusDe = (u) => u?.status || "aprovado";
+const STATUS_TXT = { pendente: "Aguardando aprovação", aprovado: "Ativo", recusado: "Recusado", bloqueado: "Bloqueado" };
+
+function telaAguardando() {
+  pararOuvintes();
+  const desenha = () => {
+    const st = statusDe(S.perfil);
+    const msg = {
+      pendente: `Seu cadastro como <b>${esc(S.perfil?.nome)}</b> foi recebido e está <b>aguardando aprovação</b> pela missão da lavanderia.<br><br>Assim que for aprovado, o app abre automaticamente nesta tela.`,
+      recusado: `Seu cadastro como <b>${esc(S.perfil?.nome)}</b> <b>não foi aprovado</b> pela missão da lavanderia.<br><br>Se achar que é um engano, procure a missão da lavanderia.`,
+      bloqueado: `Seu acesso como <b>${esc(S.perfil?.nome)}</b> está <b>bloqueado</b>.<br><br>Procure a missão da lavanderia.`,
+    }[st] || "";
+    root.innerHTML = `
+      <div class="login">
+        <img src="assets/brasao.png" alt="Brasão EsFO" class="login-brasao">
+        <h1>Lavanderia EsFO</h1>
+        <div class="cartao aguardando"><p>${msg}</p>
+          <button class="btn largo" id="sair">Sair</button></div>
+      </div>`;
+    $("#sair").onclick = () => signOut(auth);
+  };
+  desenha();
+  S.unsub.push(onSnapshot(doc(db, "users", S.user.uid), (snap) => {
+    if (!snap.exists()) return;
+    S.perfil = snap.data();
+    if (statusDe(S.perfil) === "aprovado") { toast("Cadastro aprovado. Bem-vindo!"); iniciarApp(); }
+    else desenha();
+  }));
+}
 
 // ---------------------------------------------------------------- dados em tempo real
 function pararOuvintes() {
@@ -298,12 +340,15 @@ function iniciarApp() {
     render();
   }));
   S.unsub.push(onSnapshot(doc(db, "users", S.user.uid), (s) => {
-    if (s.exists()) { S.perfil = s.data(); atualizarTopo(); renderAbas(); }
+    if (!s.exists()) return;
+    S.perfil = s.data();
+    if (statusDe(S.perfil) !== "aprovado") return telaAguardando();
+    atualizarTopo(); renderAbas();
   }));
   S.unsub.push(onSnapshot(collection(db, "users"), (s) => {
     S.usuarios = s.docs.map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
-    if (S.tab === "gestao") render();
+    if (S.tab === "gestao" || S.tab === "acessos") render(); else renderAbas();
   }));
   render();
 }
@@ -322,12 +367,14 @@ const ABAS = [
   { id: "meus", nome: "Meus usos" },
   { id: "normas", nome: "Normas" },
   { id: "gestao", nome: "Gestão", staff: true },
+  { id: "acessos", nome: "Acessos", staff: true },
 ];
 function renderAbas() {
   const nav = $("#abas");
   if (!nav) return;
+  const pend = S.usuarios.filter((u) => statusDe(u) === "pendente").length;
   nav.innerHTML = ABAS.filter((a) => !a.staff || isStaff()).map((a) =>
-    `<button class="aba ${S.tab === a.id ? "ativa" : ""}" data-aba="${a.id}">${a.nome}</button>`).join("");
+    `<button class="aba ${S.tab === a.id ? "ativa" : ""}" data-aba="${a.id}">${a.nome}${a.id === "acessos" && pend ? ` <span class="contador">${pend}</span>` : ""}</button>`).join("");
   nav.querySelectorAll("[data-aba]").forEach((b) => (b.onclick = () => {
     S.tab = b.dataset.aba;
     if (S.tab !== "gestao") pararGestao(); else iniciarGestao();
@@ -339,8 +386,8 @@ function render() {
   const c = $("#conteudo");
   if (!c) return;
   renderAbas();
-  const telas = { equipamentos: telaEquipamentos, caixas: telaCaixas, meus: telaMeus, normas: telaNormas, gestao: telaGestao };
-  if (S.tab === "gestao" && !isStaff()) S.tab = "equipamentos";
+  const telas = { equipamentos: telaEquipamentos, caixas: telaCaixas, meus: telaMeus, normas: telaNormas, gestao: telaGestao, acessos: telaAcessos };
+  if ((S.tab === "gestao" || S.tab === "acessos") && !isStaff()) S.tab = "equipamentos";
   c.innerHTML = telas[S.tab]();
   ligarAcoes(c);
 }
@@ -353,6 +400,11 @@ function ligarAcoes(c) {
   c.querySelectorAll("[data-papel]").forEach((sel) => {
     sel.onchange = () => alterarPapel(sel.dataset.papel, sel.value);
   });
+  const busca = c.querySelector("#busca-usuarios");
+  if (busca) busca.oninput = () => {
+    const t = normalizar(busca.value);
+    c.querySelectorAll("[data-busca]").forEach((tr) => { tr.hidden = t && !tr.dataset.busca.includes(t); });
+  };
 }
 
 // ---------------------------------------------------------------- tela: equipamentos
@@ -736,7 +788,7 @@ function telaCaixas() {
 }
 
 function opcoesUsuarios(selecionado) {
-  return S.usuarios.map((u) => `<option value="${u.id}" ${u.id === selecionado ? "selected" : ""}>${esc(u.nome)}</option>`).join("");
+  return S.usuarios.filter((u) => statusDe(u) === "aprovado").map((u) => `<option value="${u.id}" ${u.id === selecionado ? "selected" : ""}>${esc(u.nome)}</option>`).join("");
 }
 
 function acaoRegistrarCaixa(cxId) {
@@ -880,13 +932,6 @@ function telaGestao() {
       ${g.historico.length ? `<ul class="lista historico">${g.historico.map((h) => `<li><small>${fmtDataHora(toDate(h.em))}</small> ${esc(h.detalhe)}</li>`).join("")}</ul>` : `<p class="vazio">Sem registros.</p>`}
     </section>
     ${isAdmin() ? `
-    <section><h2>Usuários (${S.usuarios.length})</h2>
-      <table class="tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th></tr></thead><tbody>
-        ${S.usuarios.map((u) => `<tr><td>${esc(u.nome)}</td><td><small>${esc(u.email)}</small></td><td>
-          ${u.email?.toLowerCase() === SUPER_ADMIN_EMAIL ? "Administrador" : `<select data-papel="${u.id}">${Object.entries(PAPEIS).map(([k, v]) => `<option value="${k}" ${u.papel === k ? "selected" : ""}>${v}</option>`).join("")}</select>`}
-        </td></tr>`).join("")}
-      </tbody></table>
-    </section>
     <section><h2>Configuração</h2>
       <p>${S.equipamentos.length} equipamentos · ${S.caixas.length} caixas</p>
       <div class="chips">
@@ -896,6 +941,97 @@ function telaGestao() {
         <button class="btn" data-acao="addEquip">+ Adicionar equipamento</button>
       </div>
     </section>` : ""}`;
+}
+
+// ---------------------------------------------------------------- acessos (aprovação de cadastros)
+const normalizar = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const guerraDe = (u) => normalizar(u.nomeGuerra || String(u.nome || "").replace(/^cadete\s+/i, ""));
+
+// outros cadastros (não recusados) com o mesmo nome de guerra
+function possiveisDuplicados(u) {
+  const g = guerraDe(u);
+  return S.usuarios.filter((x) => x.id !== u.id && statusDe(x) !== "recusado" && guerraDe(x) === g);
+}
+
+function telaAcessos() {
+  const pendentes = S.usuarios.filter((u) => statusDe(u) === "pendente")
+    .sort((a, b) => (toDate(a.criadoEm) || 0) - (toDate(b.criadoEm) || 0));
+  const ativos = S.usuarios.filter((u) => statusDe(u) === "aprovado");
+  const inativos = S.usuarios.filter((u) => ["recusado", "bloqueado"].includes(statusDe(u)));
+  const ehSuper = (u) => u.email?.toLowerCase() === SUPER_ADMIN_EMAIL;
+  const seletorPapel = (u) => ehSuper(u) || !isAdmin()
+    ? PAPEIS[u.papel] || "-"
+    : `<select data-papel="${u.id}">${Object.entries(PAPEIS).map(([k, v]) => `<option value="${k}" ${u.papel === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+  const podeBloquear = (u) => !ehSuper(u) && u.id !== S.user.uid && (isAdmin() || u.papel === "usuario");
+
+  return `
+    <section><h2>Aguardando aprovação (${pendentes.length})</h2>
+      ${pendentes.length ? `<ul class="lista">${pendentes.map((u) => {
+        const dup = possiveisDuplicados(u);
+        return `<li>
+          <b>${esc(u.nome)}</b><br><small>${esc(u.email)} · cadastrado em ${fmtDataHora(toDate(u.criadoEm))}</small>
+          ${dup.length ? `<p class="aviso pequeno">Possível duplicidade: já existe ${dup.map((d) => `<b>${esc(d.nome)}</b> (${esc(d.email)}, ${STATUS_TXT[statusDe(d)].toLowerCase()})`).join(", ")}.</p>` : ""}
+          <div class="chips">
+            <button class="btn primario pequeno" data-acao="aprovarUsuario" data-id="${u.id}">Aprovar</button>
+            <button class="btn pequeno" data-acao="recusarUsuario" data-id="${u.id}">Recusar</button>
+          </div></li>`;
+      }).join("")}</ul>` : `<p class="vazio">Nenhum cadastro aguardando aprovação.</p>`}
+    </section>
+    <section><h2>Usuários ativos (${ativos.length})</h2>
+      <input id="busca-usuarios" type="search" placeholder="Buscar por nome ou e-mail">
+      <table class="tabela"><thead><tr><th>Nome</th><th>Perfil</th><th></th></tr></thead><tbody>
+        ${ativos.map((u) => `<tr data-busca="${esc(normalizar(`${u.nome} ${u.email}`))}">
+          <td>${esc(u.nome)}<br><small>${esc(u.email)}</small></td>
+          <td>${seletorPapel(u)}</td>
+          <td>${podeBloquear(u) ? `<button class="btn pequeno" data-acao="bloquearUsuario" data-id="${u.id}">Bloquear</button>` : ""}</td></tr>`).join("")}
+      </tbody></table>
+    </section>
+    ${inativos.length ? `
+    <section><h2>Recusados e bloqueados (${inativos.length})</h2>
+      <ul class="lista">${inativos.map((u) => `<li>
+        <b>${esc(u.nome)}</b> — ${STATUS_TXT[statusDe(u)]}<br><small>${esc(u.email)}${u.avaliadoPorNome ? ` · por ${esc(u.avaliadoPorNome)}` : ""}${u.motivo ? ` · ${esc(u.motivo)}` : ""}</small>
+        ${isAdmin() || u.papel === "usuario" ? `<div><button class="btn pequeno" data-acao="reativarUsuario" data-id="${u.id}">Aprovar / reativar</button></div>` : ""}
+      </li>`).join("")}</ul>
+    </section>` : ""}
+    <p class="pequeno">Novos cadastros só conseguem usar o app depois de aprovados. Cadastros recusados continuam existindo no login do Firebase; para apagá-los de vez, use o Console do Firebase → Authentication.</p>`;
+}
+
+async function mudarStatusUsuario(uid, status, motivo = "") {
+  const u = S.usuarios.find((x) => x.id === uid);
+  await updateDoc(doc(db, "users", uid), {
+    status, motivo, avaliadoPor: S.user.uid, avaliadoPorNome: eu().nome, avaliadoEm: serverTimestamp(),
+  });
+  registrar("acesso", `${u?.nome} (${u?.email}): ${STATUS_TXT[status].toLowerCase()} por ${eu().nome}${motivo ? ` — ${motivo}` : ""}`);
+}
+
+function acaoAprovarUsuario(uid) {
+  const u = S.usuarios.find((x) => x.id === uid);
+  const dup = possiveisDuplicados(u);
+  abrirModal("Aprovar cadastro", `
+    <p>Aprovar <b>${esc(u.nome)}</b> (${esc(u.email)})?</p>
+    ${dup.length ? `<p class="aviso pequeno">Atenção: já existe ${dup.map((d) => `<b>${esc(d.nome)}</b> (${esc(d.email)})`).join(", ")}. Confira se não é a mesma pessoa.</p>` : ""}`, {
+    ok: "Aprovar",
+    onOk: async () => { await mudarStatusUsuario(uid, "aprovado"); toast(`${u.nome} aprovado.`); },
+  });
+}
+
+function acaoRecusarUsuario(uid, _b, status = "recusado") {
+  const u = S.usuarios.find((x) => x.id === uid);
+  const bloquear = status === "bloqueado";
+  abrirModal(bloquear ? "Bloquear acesso" : "Recusar cadastro", `
+    <p>${bloquear ? "Bloquear o acesso de" : "Recusar o cadastro de"} <b>${esc(u.nome)}</b> (${esc(u.email)})?</p>
+    <label>Motivo (opcional)<input name="motivo" maxlength="120" placeholder="${bloquear ? "Ex.: desligado do curso" : "Ex.: cadastro duplicado"}"></label>`, {
+    ok: bloquear ? "Bloquear" : "Recusar", perigo: true,
+    onOk: async (f) => { await mudarStatusUsuario(uid, status, (f.get("motivo") || "").trim()); },
+  });
+}
+
+async function acaoReativarUsuario(uid) {
+  const u = S.usuarios.find((x) => x.id === uid);
+  abrirModal("Aprovar / reativar", `<p>Liberar o acesso de <b>${esc(u.nome)}</b> (${esc(u.email)})?</p>`, {
+    ok: "Liberar acesso",
+    onOk: async () => { await mudarStatusUsuario(uid, "aprovado"); toast(`${u.nome} liberado.`); },
+  });
 }
 
 async function alterarPapel(uid, papel) {
@@ -1033,6 +1169,10 @@ const ACOES = {
   ensacar: (id) => acaoRetirarCaixa(id, null, true),
   inicializar: acaoInicializar,
   addCaixa: acaoAddCaixa,
+  aprovarUsuario: acaoAprovarUsuario,
+  recusarUsuario: (id) => acaoRecusarUsuario(id, null, "recusado"),
+  bloquearUsuario: (id) => acaoRecusarUsuario(id, null, "bloqueado"),
+  reativarUsuario: acaoReativarUsuario,
   remCaixa: acaoRemCaixa,
   addEquip: acaoAddEquip,
   resolverOcorrencia: acaoResolverOcorrencia,

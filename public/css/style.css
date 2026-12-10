@@ -197,3 +197,9 @@ body { transition: background-color .2s, color .2s; }
 .topo-titulo { min-width: 0; }
 .topo-titulo strong, .topo-titulo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topo-acoes .btn { white-space: nowrap; }
+
+.contador { display: inline-block; min-width: 1.3em; padding: 0 .35em; margin-left: .2rem; border-radius: 999px;
+  background: var(--vermelho); color: #fff; font-size: .75rem; line-height: 1.35em; text-align: center; }
+#busca-usuarios { margin: 0 0 .6rem; }
+.aguardando { text-align: center; }
+.aguardando p { margin: 0 0 1rem; }
