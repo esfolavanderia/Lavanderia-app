@@ -240,12 +240,15 @@ function iniciarApp() {
   $("#btn-perfil").onclick = telaPerfil;
   atualizarTopo();
 
+  const carregou = { eq: false, cx: false };
   S.unsub.push(onSnapshot(query(collection(db, "equipamentos"), orderBy("ordem")), (s) => {
     S.equipamentos = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    carregou.eq = true; autoCriarEstrutura(carregou);
     render();
   }, (e) => toast(erroAmigavel(e), "erro")));
   S.unsub.push(onSnapshot(query(collection(db, "caixas"), orderBy("numero")), (s) => {
     S.caixas = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    carregou.cx = true; autoCriarEstrutura(carregou);
     render();
   }, (e) => toast(erroAmigavel(e), "erro")));
   S.unsub.push(onSnapshot(query(collection(db, "usos"), where("uid", "==", S.user.uid)), (s) => {
@@ -857,6 +860,7 @@ function telaGestao() {
       <div class="chips">
         <button class="btn" data-acao="inicializar">Criar equipamentos/caixas que faltam</button>
         <button class="btn" data-acao="addCaixa">+ Adicionar caixa</button>
+        <button class="btn" data-acao="remCaixa">− Remover última caixa</button>
         <button class="btn" data-acao="addEquip">+ Adicionar equipamento</button>
       </div>
     </section>` : ""}`;
@@ -871,6 +875,35 @@ async function alterarPapel(uid, papel) {
   } catch (e) { toast(erroAmigavel(e), "erro"); }
 }
 
+// Na primeira abertura pelo administrador, cria sozinho os equipamentos e caixas
+// previstos nas normas, se o banco ainda estiver vazio.
+let estruturaVerificada = false;
+async function autoCriarEstrutura(carregou) {
+  if (estruturaVerificada || !carregou.eq || !carregou.cx || !isAdmin()) return;
+  estruturaVerificada = true;
+  if (S.equipamentos.length && S.caixas.length) return;
+  try {
+    await criarEstrutura(S.caixas.length ? 0 : NUM_CAIXAS_PADRAO);
+    toast("Equipamentos e caixas da lavanderia criados.");
+  } catch (e) {
+    console.error(e);
+    toast(`Não foi possível criar os equipamentos: ${erroAmigavel(e)}`, "erro");
+  }
+}
+
+async function criarEstrutura(qtdCaixas) {
+  const batch = writeBatch(db);
+  const existentes = new Set(S.equipamentos.map((e) => e.id));
+  const novos = EQUIPAMENTOS_INICIAIS.filter((e) => !existentes.has(e.id));
+  novos.forEach((e) =>
+    batch.set(doc(db, "equipamentos", e.id), { nome: e.nome, tipo: e.tipo, ordem: e.ordem, status: "livre", uso: null }));
+  for (let i = 1; i <= qtdCaixas; i++) {
+    batch.set(doc(db, "caixas", `cx${pad(i)}`), { numero: i, estado: "vazia", dono: null, registradoEm: null });
+  }
+  await batch.commit();
+  registrar("config", `Estrutura criada: ${novos.map((e) => e.nome).join(", ") || "nenhum equipamento novo"}${qtdCaixas ? `; ${qtdCaixas} caixas` : ""}`);
+}
+
 async function acaoInicializar() {
   const n = S.caixas.length ? 0 : NUM_CAIXAS_PADRAO;
   abrirModal("Criar estrutura inicial", `
@@ -878,16 +911,7 @@ async function acaoInicializar() {
     ${n ? `<label>Quantidade de caixas<input name="n" type="number" min="1" max="200" value="${n}"></label>` : ""}`, {
     ok: "Criar",
     onOk: async (f) => {
-      const batch = writeBatch(db);
-      const existentes = new Set(S.equipamentos.map((e) => e.id));
-      EQUIPAMENTOS_INICIAIS.filter((e) => !existentes.has(e.id)).forEach((e) =>
-        batch.set(doc(db, "equipamentos", e.id), { nome: e.nome, tipo: e.tipo, ordem: e.ordem, status: "livre", uso: null }));
-      const qtd = n ? parseInt(f.get("n"), 10) || NUM_CAIXAS_PADRAO : 0;
-      for (let i = 1; i <= qtd; i++) {
-        batch.set(doc(db, "caixas", `cx${pad(i)}`), { numero: i, estado: "vazia", dono: null, registradoEm: null });
-      }
-      await batch.commit();
-      registrar("config", "Estrutura inicial criada");
+      await criarEstrutura(n ? parseInt(f.get("n"), 10) || NUM_CAIXAS_PADRAO : 0);
       toast("Estrutura criada.");
     },
   });
@@ -898,6 +922,19 @@ async function acaoAddCaixa() {
   await setDoc(doc(db, "caixas", `cx${pad(prox)}`), { numero: prox, estado: "vazia", dono: null, registradoEm: null });
   registrar("config", `Caixa ${prox} adicionada`);
   toast(`Caixa ${prox} adicionada.`);
+}
+
+async function acaoRemCaixa() {
+  const ultima = [...S.caixas].sort((a, b) => b.numero - a.numero)[0];
+  if (!ultima) return toast("Não há caixas.", "erro");
+  if (ultima.estado !== "vazia") return toast(`A Cx ${ultima.numero} está ocupada. Esvazie antes de remover.`, "erro");
+  abrirModal(`Remover Cx ${ultima.numero}`, `<p>A caixa ${ultima.numero} deixará de aparecer no app.</p>`, {
+    ok: "Remover", perigo: true,
+    onOk: async () => {
+      await deleteDoc(doc(db, "caixas", ultima.id));
+      registrar("config", `Caixa ${ultima.numero} removida`);
+    },
+  });
 }
 
 function acaoAddEquip() {
@@ -964,6 +1001,7 @@ const ACOES = {
   ensacar: (id) => acaoRetirarCaixa(id, null, true),
   inicializar: acaoInicializar,
   addCaixa: acaoAddCaixa,
+  remCaixa: acaoRemCaixa,
   addEquip: acaoAddEquip,
   resolverOcorrencia: acaoResolverOcorrencia,
   excluirUso: acaoExcluirUso,
