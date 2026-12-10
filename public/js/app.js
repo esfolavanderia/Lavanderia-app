@@ -252,12 +252,12 @@ function iniciarApp() {
       <div class="topo-titulo"><strong>Lavanderia EsFO</strong><span id="topo-user"></span></div>
       <div class="topo-acoes">
         <button class="btn pequeno" id="btn-tema"></button>
-        <button class="btn pequeno" id="btn-perfil" title="Meu perfil">👤</button>
+        <button class="btn pequeno" id="btn-sair" title="Sair da conta" aria-label="Sair da conta">🚪 Sair</button>
       </div>
     </header>
     <nav class="abas" id="abas"></nav>
     <main id="conteudo"></main>`;
-  $("#btn-perfil").onclick = telaPerfil;
+  $("#btn-sair").onclick = confirmarSair;
   $("#btn-tema").onclick = alternarTema;
   atualizarBotaoTema();
   atualizarTopo();
@@ -808,21 +808,12 @@ function telaNormas() {
     </section>`;
 }
 
-// ---------------------------------------------------------------- perfil
-function telaPerfil() {
-  abrirModal("Meu perfil", `
-    <label>Nome (como aparece na lista)<input name="nome" required minlength="2" maxlength="60" value="${esc(S.perfil?.nome)}"></label>
-    <p class="pequeno">E-mail: ${esc(S.user.email)}<br>Perfil: ${PAPEIS[S.perfil?.papel] || "-"}</p>
-    <p><button type="button" class="btn" id="btn-sair">Sair da conta</button></p>`, {
-    ok: "Salvar",
-    onOk: async (f) => {
-      const nome = f.get("nome").trim();
-      if (nome.length < 2) throw new Error("Informe seu nome.");
-      await updateDoc(doc(db, "users", S.user.uid), { nome });
-      toast("Perfil atualizado.");
-    },
+// ---------------------------------------------------------------- sair
+function confirmarSair() {
+  abrirModal("Sair da conta", `<p>Deseja sair da sua conta neste aparelho?</p>`, {
+    ok: "Sair",
+    onOk: async () => { await signOut(auth); },
   });
-  $("#btn-sair").onclick = () => { fecharModal(); signOut(auth); };
 }
 
 // ---------------------------------------------------------------- gestão (missão / admin)
