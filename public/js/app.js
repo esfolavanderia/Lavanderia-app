@@ -277,7 +277,7 @@ function telaAguardando() {
     const st = statusDe(S.perfil);
     const msg = {
       pendente: `Seu cadastro como <b>${esc(S.perfil?.nome)}</b> foi recebido e está <b>aguardando aprovação</b> pela missão da lavanderia.<br><br>Assim que for aprovado, o app abre automaticamente nesta tela.`,
-      recusado: `Seu cadastro como <b>${esc(S.perfil?.nome)}</b> <b>não foi aprovado</b> pela missão da lavanderia.<br><br>Se achar que é um engano, procure a missão da lavanderia.`,
+      recusado: `Seu cadastro como <b>${esc(S.perfil?.nome)}</b> <b>foi recusado</b> pela missão da lavanderia.${S.perfil?.motivo ? `<br>Motivo: ${esc(S.perfil.motivo)}` : ""}<br><br>Confira seu nome de guerra e solicite o cadastro novamente.`,
       bloqueado: `Seu acesso como <b>${esc(S.perfil?.nome)}</b> está <b>bloqueado</b>.<br><br>Procure a missão da lavanderia.`,
     }[st] || "";
     root.innerHTML = `
@@ -285,9 +285,36 @@ function telaAguardando() {
         <img src="assets/brasao.png" alt="Brasão EsFO" class="login-brasao">
         <h1>Lavanderia EsFO</h1>
         <div class="cartao aguardando"><p>${msg}</p>
+          ${st === "recusado" ? `
+          <form id="form-resolicitar" class="resolicitar">
+            <label>Nome de guerra<input name="nome" required minlength="2" maxlength="40" value="${esc(S.perfil?.nomeGuerra || "")}" autocomplete="off"></label>
+            <p class="pequeno previa-nome">Você aparecerá no sistema como: <b>${PREFIXO_NOME} ${esc(S.perfil?.nomeGuerra || "…")}</b></p>
+            <p class="erro" hidden></p>
+            <button class="btn primario largo" type="submit">Solicitar cadastro novamente</button>
+          </form>` : ""}
           <button class="btn largo" id="sair">Sair</button></div>
       </div>`;
     $("#sair").onclick = () => signOut(auth);
+    const form = $("#form-resolicitar");
+    if (form) {
+      const campo = form.querySelector("[name=nome]");
+      campo.oninput = () => { $(".previa-nome b", form).textContent = `${PREFIXO_NOME} ${formatarNomeGuerra(campo.value) || "…"}`; };
+      form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const erro = $(".erro", form), btn = $("button[type=submit]", form);
+        erro.hidden = true; btn.disabled = true;
+        try {
+          const guerra = formatarNomeGuerra(campo.value);
+          if (guerra.length < 2) throw new Error("Informe seu nome de guerra.");
+          await updateDoc(doc(db, "users", S.user.uid), {
+            nome: `${PREFIXO_NOME} ${guerra}`, nomeGuerra: guerra, status: "pendente", motivo: "", criadoEm: serverTimestamp(),
+          });
+          toast("Solicitação enviada. Aguarde a aprovação da missão.");
+        } catch (e) {
+          erro.textContent = erroAmigavel(e); erro.hidden = false; btn.disabled = false;
+        }
+      };
+    }
   };
   desenha();
   S.unsub.push(onSnapshot(doc(db, "users", S.user.uid), (snap) => {
@@ -957,7 +984,8 @@ function telaAcessos() {
   const pendentes = S.usuarios.filter((u) => statusDe(u) === "pendente")
     .sort((a, b) => (toDate(a.criadoEm) || 0) - (toDate(b.criadoEm) || 0));
   const ativos = S.usuarios.filter((u) => statusDe(u) === "aprovado");
-  const inativos = S.usuarios.filter((u) => ["recusado", "bloqueado"].includes(statusDe(u)));
+  // recusados não ficam listados: o cadete precisa solicitar de novo pelo app
+  const inativos = S.usuarios.filter((u) => statusDe(u) === "bloqueado");
   const ehSuper = (u) => u.email?.toLowerCase() === SUPER_ADMIN_EMAIL;
   const seletorPapel = (u) => ehSuper(u) || !isAdmin()
     ? PAPEIS[u.papel] || "-"
@@ -987,13 +1015,13 @@ function telaAcessos() {
       </tbody></table>
     </section>
     ${inativos.length ? `
-    <section><h2>Recusados e bloqueados (${inativos.length})</h2>
+    <section><h2>Bloqueados (${inativos.length})</h2>
       <ul class="lista">${inativos.map((u) => `<li>
         <b>${esc(u.nome)}</b> — ${STATUS_TXT[statusDe(u)]}<br><small>${esc(u.email)}${u.avaliadoPorNome ? ` · por ${esc(u.avaliadoPorNome)}` : ""}${u.motivo ? ` · ${esc(u.motivo)}` : ""}</small>
         ${isAdmin() || u.papel === "usuario" ? `<div><button class="btn pequeno" data-acao="reativarUsuario" data-id="${u.id}">Aprovar / reativar</button></div>` : ""}
       </li>`).join("")}</ul>
     </section>` : ""}
-    <p class="pequeno">Novos cadastros só conseguem usar o app depois de aprovados. Cadastros recusados continuam existindo no login do Firebase; para apagá-los de vez, use o Console do Firebase → Authentication.</p>`;
+    <p class="pequeno">Novos cadastros só conseguem usar o app depois de aprovados. Cadastros recusados somem desta lista; o cadete vê a recusa ao entrar e pode solicitar novamente.</p>`;
 }
 
 async function mudarStatusUsuario(uid, status, motivo = "") {

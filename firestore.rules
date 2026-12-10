@@ -33,6 +33,12 @@ service cloud.firestore {
         && ((request.resource.data.papel == 'usuario' && request.resource.data.status == 'pendente')
             || (isSuper() && request.resource.data.papel == 'admin' && request.resource.data.status == 'aprovado'));
       allow update: if isAdmin()
+        // cadete recusado pode solicitar de novo (volta para "pendente")
+        || (signedIn() && request.auth.uid == uid
+            && resource.data.status == 'recusado' && request.resource.data.status == 'pendente'
+            && onlyChanged(['nome', 'nomeGuerra', 'status', 'motivo', 'criadoEm'])
+            && request.resource.data.nome is string
+            && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 60)
         || (isStaff() && resource.data.papel == 'usuario'
             && onlyChanged(['status', 'motivo', 'avaliadoPor', 'avaliadoPorNome', 'avaliadoEm'])
             && request.resource.data.status in ['pendente', 'aprovado', 'recusado', 'bloqueado']);

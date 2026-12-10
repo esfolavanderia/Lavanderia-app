@@ -203,3 +203,5 @@ body { transition: background-color .2s, color .2s; }
 #busca-usuarios { margin: 0 0 .6rem; }
 .aguardando { text-align: center; }
 .aguardando p { margin: 0 0 1rem; }
+
+.resolicitar { text-align: left; margin-bottom: .6rem; }
