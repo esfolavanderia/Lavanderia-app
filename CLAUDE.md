@@ -13,6 +13,8 @@
   com o texto obtido por `fetch` em raw.githubusercontent.com/<repo>/<SHA do commit>/firestore.rules, conferindo o hash SHA-256),
   conferir que ficou igual ao arquivo e clicar em **Publicar**. Se o navegador/computador não estiver disponível,
   passe ao usuário o passo a passo para colar manualmente.
+- Cadastro só com e-mail `@pm.pr.gov.br` (constante `DOMINIO_EMAIL`) e confirmado pelo link enviado; o documento em `users`
+  (pedido de acesso pendente) só é criado após a confirmação. As regras exigem e-mail institucional verificado.
 - O administrador principal é `esfolavanderia@gmail.com` (constante em `public/js/config.js` e em `firestore.rules`).
 - Regras de negócio têm como BASE as "Normas de Utilização da Lavanderia" (V10), arquivo do Projeto. As normas NÃO são fixas:
   podem mudar, e os pedidos do usuário prevalecem sobre o PDF quando divergirem (implemente o que ele pedir; só avise
