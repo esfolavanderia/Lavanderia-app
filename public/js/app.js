@@ -84,6 +84,23 @@ async function registrar(acao, detalhe) {
   } catch (e) { console.warn("historico", e); }
 }
 
+// ---------------------------------------------------------------- modo noturno
+const temaAtual = () => document.documentElement.dataset.tema === "escuro" ? "escuro" : "claro";
+function atualizarBotaoTema() {
+  const b = $("#btn-tema");
+  if (!b) return;
+  const escuro = temaAtual() === "escuro";
+  b.textContent = escuro ? "☀️" : "🌙";
+  b.title = escuro ? "Modo claro" : "Modo noturno";
+  b.setAttribute("aria-label", b.title);
+}
+function alternarTema() {
+  const novo = temaAtual() === "escuro" ? "claro" : "escuro";
+  document.documentElement.dataset.tema = novo;
+  try { localStorage.setItem("lav-tema", novo); } catch (e) { /* sem armazenamento: vale só nesta visita */ }
+  atualizarBotaoTema();
+}
+
 // ---------------------------------------------------------------- modal
 function abrirModal(titulo, corpo, { ok = "Confirmar", perigo = false, onOk, semBotoes = false } = {}) {
   modalRoot.innerHTML = `
@@ -233,11 +250,16 @@ function iniciarApp() {
     <header class="topo">
       <img src="assets/brasao.png" alt="" class="topo-brasao">
       <div class="topo-titulo"><strong>Lavanderia EsFO</strong><span id="topo-user"></span></div>
-      <button class="btn pequeno" id="btn-perfil" title="Meu perfil">👤</button>
+      <div class="topo-acoes">
+        <button class="btn pequeno" id="btn-tema"></button>
+        <button class="btn pequeno" id="btn-perfil" title="Meu perfil">👤</button>
+      </div>
     </header>
     <nav class="abas" id="abas"></nav>
     <main id="conteudo"></main>`;
   $("#btn-perfil").onclick = telaPerfil;
+  $("#btn-tema").onclick = alternarTema;
+  atualizarBotaoTema();
   atualizarTopo();
 
   const carregou = { eq: false, cx: false };
